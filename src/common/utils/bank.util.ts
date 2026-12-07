@@ -1,4 +1,5 @@
 import { BANK_FIELDS, BankField } from '../enums/bank.enum';
+import { checkSortCodeAndAccount } from '../../modules/bank/modulus/modulus-check';
 
 /**
  * The same mandate rules the customer app applies as you type, enforced
@@ -6,7 +7,7 @@ import { BANK_FIELDS, BankField } from '../enums/bank.enum';
  * a sort code with five digits is a typo, not a judgement call, and
  * sending it round the supplier review loop wastes everybody's turn.
  */
-export type BankDetailsInput = Record<BankField, string>;
+export type BankDetailsInput = Partial<Record<BankField, string>>;
 
 /** Typed straight through, so both of these format as you go. */
 export function formatSortCode(value: string): string {
@@ -48,33 +49,6 @@ export function ageFrom(dob: Date, on: Date = new Date()): number {
   return beforeBirthday ? years - 1 : years;
 }
 
-/** "gb29 nwbk 6016..." -> "GB29NWBK6016...", the form it is checked and stored in. */
-export function normaliseIban(value: string): string {
-  return (value ?? '').replace(/\s+/g, '').toUpperCase();
-}
-
-/**
- * The ISO 13616 check: two letters, two check digits, then the account,
- * and the whole thing mod 97 must be 1 once the first four characters
- * move to the end and letters become numbers (A = 10 … Z = 35). The app
- * also asks openiban.com before letting the customer on; this is the
- * same sum done offline, so a hand-built request cannot skip it.
- */
-export function ibanValid(value: string): boolean {
-  const iban = normaliseIban(value);
-  if (!/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(iban)) {
-    return false;
-  }
-  const digits = (iban.slice(4) + iban.slice(0, 4)).replace(/[A-Z]/g, letter =>
-    String(letter.charCodeAt(0) - 55),
-  );
-  let remainder = 0;
-  for (const digit of digits) {
-    remainder = (remainder * 10 + Number(digit)) % 97;
-  }
-  return remainder === 1;
-}
-
 export function bankFieldValid(field: BankField, value: string): boolean {
   const trimmed = (value ?? '').trim();
   switch (field) {
@@ -89,14 +63,32 @@ export function bankFieldValid(field: BankField, value: string): boolean {
       // A Direct Debit mandate has to be signed by an adult.
       return !!dob && ageFrom(dob) >= 18 && ageFrom(dob) < 120;
     }
-    case BankField.Iban:
-      return ibanValid(trimmed);
     default:
       return false;
   }
 }
 
 /** Every field that is wrong, in the order they appear on screen. */
-export function bankProblems(bank: Partial<BankDetailsInput>): BankField[] {
+export function bankProblems(bank: BankDetailsInput): BankField[] {
   return BANK_FIELDS.filter(field => !bankFieldValid(field, bank[field] ?? ''));
+}
+
+export const BANK_MISMATCH_MESSAGE =
+  "That account number doesn't match the sort code. Check both against your bank card or statement.";
+
+/**
+ * Vocalink's check (modules/bank/modulus): with both well formed, can
+ * that account number exist at that sort code? True only when the rules
+ * say it cannot — a sort code the rules don't cover is let through.
+ */
+export function accountMismatch(bank: BankDetailsInput): boolean {
+  const sortCode = bank[BankField.SortCode] ?? '';
+  const accountNumber = bank[BankField.AccountNumber] ?? '';
+  if (
+    !bankFieldValid(BankField.SortCode, sortCode) ||
+    !bankFieldValid(BankField.AccountNumber, accountNumber)
+  ) {
+    return false;
+  }
+  return checkSortCodeAndAccount(sortCode, accountNumber.trim()) === 'invalid';
 }

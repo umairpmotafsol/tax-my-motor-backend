@@ -10,6 +10,7 @@ import { validationSchema } from './config/validation.schema';
 import { DatabaseModule } from './database/database.module';
 import { AddressesModule } from './modules/addresses/addresses.module';
 import { AuthModule } from './modules/auth/auth.module';
+import { BankModule } from './modules/bank/bank.module';
 import { ExtrasModule } from './modules/extras/extras.module';
 import { HealthModule } from './modules/health/health.module';
 import { InvoicesModule } from './modules/invoices/invoices.module';
@@ -47,6 +48,7 @@ import { VehiclesModule } from './modules/vehicles/vehicles.module';
     PricingModule,
     PaymentsModule,
     OrdersModule,
+    BankModule,
     ExtrasModule,
     InvoicesModule,
     NotificationsModule,

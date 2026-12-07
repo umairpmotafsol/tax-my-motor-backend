@@ -10,7 +10,11 @@ import {
 import { NotificationType } from '../../common/enums/notification.enum';
 import { InvoiceStatus, OrderFlagSource, OrderType } from '../../common/enums/order.enum';
 import { Role } from '../../common/enums/role.enum';
-import { bankProblems, normaliseIban } from '../../common/utils/bank.util';
+import {
+  accountMismatch,
+  BANK_MISMATCH_MESSAGE,
+  bankProblems,
+} from '../../common/utils/bank.util';
 import { decryptField, encryptField } from '../../common/utils/crypto.util';
 import { NotificationsService } from '../notifications/notifications.service';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
@@ -167,20 +171,22 @@ export class BankReviewService {
     if (problems.length > 0) {
       throw new BadRequestException('Please check these details: ' + problems.join(', ') + '.');
     }
+    if (accountMismatch(bank)) {
+      throw new BadRequestException(BANK_MISMATCH_MESSAGE);
+    }
 
     /*
      * What they actually changed, worked out before the old values are
      * replaced. The supplier is about to check the details again, and
      * "the sort code is different now" is what tells them where to look.
      */
-    const previous: Record<BankField, string> = {
+    const previous: Partial<Record<BankField, string>> = {
       [BankField.AccountHolder]: order.bank?.accountHolder ?? '',
       [BankField.AccountNumber]: decryptField(order.bank?.accountNumber ?? ''),
       [BankField.SortCode]: order.bank?.sortCode ?? '',
       [BankField.DateOfBirth]: decryptField(order.bank?.dateOfBirth ?? ''),
-      [BankField.Iban]: decryptField(order.bank?.iban ?? ''),
     };
-    const sent: Record<BankField, string> = { ...bank, iban: normaliseIban(bank.iban) };
+    const sent: Partial<Record<BankField, string>> = bank;
     const changed = BANK_FIELDS.filter(field => previous[field] !== sent[field]);
 
     const at = new Date();
@@ -189,7 +195,8 @@ export class BankReviewService {
       accountNumber: encryptField(bank.accountNumber),
       sortCode: bank.sortCode,
       dateOfBirth: encryptField(bank.dateOfBirth),
-      iban: encryptField(sent.iban),
+      /* Not asked for any more: an older order keeps the one it was placed with. */
+      iban: order.bank?.iban ?? '',
     };
     order.bankReview.status = BankReviewStatus.Submitted;
     order.bankReview.flagged = [];

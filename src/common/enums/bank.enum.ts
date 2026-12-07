@@ -19,15 +19,20 @@ export enum BankField {
   AccountNumber = 'accountNumber',
   SortCode = 'sortCode',
   DateOfBirth = 'dateOfBirth',
+  /**
+   * No longer asked for. Kept so orders placed while it was — and the
+   * review notes on them — still read back; it is not in BANK_FIELDS,
+   * so nothing checks, edits or flags it any more.
+   */
   Iban = 'iban',
 }
 
+/** What a mandate is made of now: the fields asked for, checked, and flagged. */
 export const BANK_FIELDS: BankField[] = [
   BankField.AccountHolder,
   BankField.AccountNumber,
   BankField.SortCode,
   BankField.DateOfBirth,
-  BankField.Iban,
 ];
 
 export const BANK_FIELD_LABEL: Record<BankField, string> = {

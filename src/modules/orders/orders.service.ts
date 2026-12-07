@@ -29,7 +29,11 @@ import {
   SupplierStatus,
 } from '../../common/enums/order.enum';
 import { Role } from '../../common/enums/role.enum';
-import { bankProblems, normaliseIban } from '../../common/utils/bank.util';
+import {
+  accountMismatch,
+  BANK_MISMATCH_MESSAGE,
+  bankProblems,
+} from '../../common/utils/bank.util';
 import { encryptField } from '../../common/utils/crypto.util';
 import { formatReg, gbp, normaliseReg, startOfDay } from '../../common/utils/format.util';
 import { nameParts } from '../../common/utils/name.util';
@@ -127,6 +131,9 @@ export class OrdersService {
           'Please check these details: ' + problems.join(', ') + '.',
         );
       }
+      if (accountMismatch(dto.bank)) {
+        throw new BadRequestException(BANK_MISMATCH_MESSAGE);
+      }
     }
 
     let v62: V62Submission | null = null;
@@ -213,7 +220,8 @@ export class OrdersService {
               accountNumber: encryptField(dto.bank.accountNumber),
               sortCode: dto.bank.sortCode,
               dateOfBirth: encryptField(dto.bank.dateOfBirth),
-              iban: encryptField(normaliseIban(dto.bank.iban)),
+              /* No longer asked for; only orders from before have one. */
+              iban: '',
             }
           : null,
       bankReview:

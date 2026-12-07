@@ -237,6 +237,12 @@ describe('the Direct Debit loop', () => {
     expect(decryptField(order.bank!.accountNumber)).toBe('12345678');
     expect(order.dueAt).not.toBeNull();
     expect(toSupplierOrder(order).bank!.accountNumber).toBe('12345678');
+    /* The admin sees the mandate in full too, with where its review stands. */
+    expect(toAdminOrder(order).bank).toMatchObject({
+      accountNumber: '12345678',
+      dateOfBirth: GOOD_BANK.dateOfBirth,
+    });
+    expect(toAdminOrder(order).bankReview!.status).toBe(BankReviewStatus.Submitted);
 
     await bankReview.approve(order);
     expect(order.bankReview!.status).toBe(BankReviewStatus.Approved);
@@ -377,6 +383,40 @@ describe('the Direct Debit loop', () => {
       bankReview.resubmit(order, { ...GOOD_BANK, sortCode: '12-34-5' }),
     ).rejects.toBeInstanceOf(BadRequestException);
     expect(order.bankReview!.status).toBe(BankReviewStatus.ChangesRequested);
+  });
+
+  it("refuses an account number that can't exist at the sort code (Vocalink's check)", async () => {
+    const { bankReview } = build();
+    const order = orderOf(OrderType.DirectDebit);
+    await bankReview.requestChanges(order, [BankField.AccountNumber], 'Check the number.');
+
+    /* 08-99-99 / 66374958 is a valid pair from Vocalink's own test cases; one digit off is not. */
+    await expect(
+      bankReview.resubmit(order, { ...GOOD_BANK, sortCode: '08-99-99', accountNumber: '66374959' }),
+    ).rejects.toThrow("That account number doesn't match the sort code.");
+    expect(order.bankReview!.status).toBe(BankReviewStatus.ChangesRequested);
+
+    await bankReview.resubmit(order, {
+      ...GOOD_BANK,
+      sortCode: '08-99-99',
+      accountNumber: '66374958',
+    });
+    expect(order.bankReview!.status).toBe(BankReviewStatus.Submitted);
+  });
+
+  it('keeps the IBAN an older order was placed with, now that it is no longer asked for', async () => {
+    const { bankReview } = build();
+    const order = orderOf(OrderType.DirectDebit);
+    const before = order.bank!.iban;
+    expect(decryptField(before)).toBe('GB03NWBK12345612345678');
+    await bankReview.requestChanges(order, [BankField.AccountNumber], 'Check the number.');
+
+    const { iban: _iban, ...withoutIban } = GOOD_BANK;
+    await bankReview.resubmit(order, withoutIban);
+
+    expect(decryptField(order.bank!.iban)).toBe('GB03NWBK12345612345678');
+    /* And it is not counted as something the customer changed. */
+    expect(order.bankReview!.notes.at(-1)!.fields).not.toContain(BankField.Iban);
   });
 });
 

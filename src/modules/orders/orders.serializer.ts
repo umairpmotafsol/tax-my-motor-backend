@@ -129,9 +129,12 @@ function bankDetails(order: OrderDocument, full: boolean) {
       : maskAccountNumber(decryptField(order.bank.accountNumber)),
     sortCode: order.bank.sortCode,
     dateOfBirth: full ? decryptField(order.bank.dateOfBirth) : '••/••/••••',
-    iban: full
-      ? decryptField(order.bank.iban ?? '')
-      : maskAccountNumber(decryptField(order.bank.iban ?? '')),
+    /* Only orders placed while it was asked for have one; blank otherwise, not "****". */
+    iban: !order.bank.iban
+      ? ''
+      : full
+      ? decryptField(order.bank.iban)
+      : maskAccountNumber(decryptField(order.bank.iban)),
   };
 }
 
@@ -317,11 +320,11 @@ export function toAdminOrder(order: OrderDocument, suppliers?: SupplierLookup) {
         }
       : null,
     /*
-     * Masked in the admin view. An admin coordinates the order; the
-     * supplier is the one who checks the mandate against a statement,
-     * so the full number has an audience of one.
+     * In full, as the supplier sees it. The admin oversees the mandate
+     * review — and steps in when it goes round too many times — so they
+     * need the same details the supplier is checking.
      */
-    bank: bankDetails(order, false),
+    bank: bankDetails(order, true),
     bankReview: bankReview(order),
     v62: order.v62 ?? null,
     v62PrintedAt: iso(order.v62PrintedAt),

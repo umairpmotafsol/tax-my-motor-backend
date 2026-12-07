@@ -1,22 +1,28 @@
 import { BankField } from '../enums/bank.enum';
-import { bankFieldValid, ibanValid, normaliseIban } from './bank.util';
+import { accountMismatch, bankProblems } from './bank.util';
 
-describe('IBAN check', () => {
-  it("accepts openiban.com's demo IBAN, with or without spaces", () => {
-    expect(ibanValid('GB29NWBK60161331926819')).toBe(true);
-    expect(ibanValid('gb29 nwbk 6016 1331 9268 19')).toBe(true);
-    expect(bankFieldValid(BankField.Iban, 'GB29 NWBK 6016 1331 9268 19')).toBe(true);
+const mandate = {
+  [BankField.AccountHolder]: 'Alex Morgan',
+  [BankField.AccountNumber]: '66374958',
+  [BankField.SortCode]: '08-99-99',
+  [BankField.DateOfBirth]: '14/03/1985',
+};
+
+describe('the mandate rules', () => {
+  it('no longer asks for an IBAN', () => {
+    expect(bankProblems(mandate)).toEqual([]);
   });
 
-  it('rejects a typo, a wrong check digit and a malformed value', () => {
-    expect(ibanValid('GB29NWBK60161331926818')).toBe(false);
-    expect(ibanValid('GB28NWBK60161331926819')).toBe(false);
-    expect(ibanValid('GB29')).toBe(false);
-    expect(ibanValid('')).toBe(false);
-    expect(ibanValid('12-34-56')).toBe(false);
+  it("catches an account number that can't exist at the sort code", () => {
+    expect(accountMismatch(mandate)).toBe(false);
+    expect(accountMismatch({ ...mandate, [BankField.AccountNumber]: '66374959' })).toBe(true);
   });
 
-  it('is stored without spaces, in capitals', () => {
-    expect(normaliseIban(' gb29 nwbk 6016 1331 9268 19 ')).toBe('GB29NWBK60161331926819');
+  it('leaves a malformed number to the format check, and an uncovered sort code alone', () => {
+    expect(accountMismatch({ ...mandate, [BankField.AccountNumber]: '6637' })).toBe(false);
+    expect(bankProblems({ ...mandate, [BankField.AccountNumber]: '6637' })).toEqual([
+      BankField.AccountNumber,
+    ]);
+    expect(accountMismatch({ ...mandate, [BankField.SortCode]: '00-00-00' })).toBe(false);
   });
 });

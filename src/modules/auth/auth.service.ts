@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Injectable,
   Logger,
+  NotFoundException,
   ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -169,16 +170,28 @@ export class AuthService {
    * minutes. Asking again replaces the code, so only the latest email
    * works.
    *
-   * The answer is the same whether or not the address has an account,
-   * so this cannot be used to find out who is a customer. Only customer
-   * accounts are sent a code — suppliers and admins get a new password
-   * from an admin.
+   * An address with no customer account is told so, rather than shown
+   * "code sent" for an email that will never come — a customer who
+   * mistyped, or who signs in with another address, needs to know.
+   * Only customer accounts are sent a code: suppliers and admins get a
+   * new password from an admin.
    */
   async requestPasswordReset(email: string): Promise<void> {
     const user = await this.users.findByEmailWithPassword(email);
-    if (!user || user.role !== Role.Customer || !user.active) {
-      this.logger.log('Password reset asked for an address with no customer account.');
-      return;
+    if (!user) {
+      throw new NotFoundException(
+        'We could not find an account with that email address. Check it, or create an account.',
+      );
+    }
+    if (user.role !== Role.Customer) {
+      throw new BadRequestException(
+        'That email belongs to a supplier or admin account. Ask a TaxMyMotor admin to reset its password.',
+      );
+    }
+    if (!user.active) {
+      throw new BadRequestException(
+        'This account has been deactivated. Please contact TaxMyMotor support.',
+      );
     }
 
     const code = String(randomInt(0, 1_000_000)).padStart(6, '0');

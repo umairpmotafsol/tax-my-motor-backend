@@ -3,7 +3,7 @@
  * password?" — a six-digit code emailed to them, good for fifteen
  * minutes and five tries, that lets them set a new one.
  */
-import { BadRequestException, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { Types } from 'mongoose';
 
 import { Role } from '../../common/enums/role.enum';
@@ -95,17 +95,26 @@ describe('asking for a reset code', () => {
     expect(row()!.expiresAt.getTime() - before).toBeLessThanOrEqual(RESET_CODE_TTL_MS + 1000);
   });
 
-  it('says nothing about an address with no account', async () => {
+  it('says so when the address has no account, rather than claiming a code was sent', async () => {
     const { auth, mail } = build(customer());
 
-    await expect(auth.requestPasswordReset('nobody@example.com')).resolves.toBeUndefined();
+    await expect(auth.requestPasswordReset('nobody@example.com')).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
     expect(mail.sendPasswordResetCode).not.toHaveBeenCalled();
   });
 
-  it('sends nothing to a supplier or admin, whose passwords an admin issues', async () => {
+  it('sends nothing to a supplier or admin, and says an admin resets theirs', async () => {
     const { auth, mail } = build(customer({ role: Role.Supplier }));
 
-    await auth.requestPasswordReset('alex@example.co.uk');
+    await expect(auth.requestPasswordReset('alex@example.co.uk')).rejects.toThrow(/admin/);
+    expect(mail.sendPasswordResetCode).not.toHaveBeenCalled();
+  });
+
+  it('sends nothing to a deactivated account, and says so', async () => {
+    const { auth, mail } = build(customer({ active: false }));
+
+    await expect(auth.requestPasswordReset('alex@example.co.uk')).rejects.toThrow(/deactivated/);
     expect(mail.sendPasswordResetCode).not.toHaveBeenCalled();
   });
 

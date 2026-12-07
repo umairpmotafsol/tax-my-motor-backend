@@ -165,15 +165,9 @@ export function splitName(name: string): { firstNames: string; surname: string }
   return { firstNames: parts.slice(0, -1).join(' '), surname: parts.at(-1) ?? '' };
 }
 
-/** "V62-DV65YWO-ORD-1042.pdf" — the name the download is saved under. */
-export function v62FileName(registrationNumber: string, orderNumber: string): string {
-  return (
-    'V62-' +
-    normaliseReg(registrationNumber) +
-    '-' +
-    orderNumber.replace(/[^A-Za-z0-9-]/g, '') +
-    '.pdf'
-  );
+/** "V62-DV65YWO.pdf" — the name the download is saved under. The vehicle, not our order number. */
+export function v62FileName(registrationNumber: string): string {
+  return 'V62-' + normaliseReg(registrationNumber) + '.pdf';
 }
 
 export async function renderV62Pdf(v62: V62Submission): Promise<Uint8Array> {

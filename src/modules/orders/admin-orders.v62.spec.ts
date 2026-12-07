@@ -79,7 +79,7 @@ describe('GET /admin/orders/:id/v62.pdf', () => {
     expect(res.status).toBe(200);
     expect(res.headers['content-type']).toBe('application/pdf');
     expect(res.headers['content-disposition']).toBe(
-      'attachment; filename="V62-DV65YWO-ORD-1042.pdf"',
+      'attachment; filename="V62-DV65YWO.pdf"',
     );
     expect((res.body as Buffer).subarray(0, 5).toString()).toBe('%PDF-');
     expect((res.body as Buffer).length).toBeGreaterThan(100_000);

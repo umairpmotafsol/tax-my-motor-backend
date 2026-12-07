@@ -182,7 +182,7 @@ export class AdminOrdersController {
     return new StreamableFile(Buffer.from(await renderV62Pdf(order.v62)), {
       type: 'application/pdf',
       disposition:
-        'attachment; filename="' + v62FileName(order.v62.registrationNumber, order.orderNumber) + '"',
+        'attachment; filename="' + v62FileName(order.v62.registrationNumber) + '"',
     });
   }
 

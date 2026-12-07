@@ -179,8 +179,8 @@ describe('fitting an address and a name to the form', () => {
     expect(splitName('Cher')).toEqual({ firstNames: '', surname: 'Cher' });
   });
 
-  it('names the download after the plate and the order', () => {
-    expect(v62FileName('DV65 YWO', 'ORD-1042')).toBe('V62-DV65YWO-ORD-1042.pdf');
+  it('names the download after the plate only, not our order number', () => {
+    expect(v62FileName('DV65 YWO')).toBe('V62-DV65YWO.pdf');
   });
 });
 

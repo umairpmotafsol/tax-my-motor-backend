@@ -4,7 +4,7 @@
  * that matters — that a send which failed is never reported as one
  * that went.
  */
-import { InvoiceEmail, MailService } from './mail.service';
+import { InvoiceEmail, MailService, invoiceFileName } from './mail.service';
 
 const config = { get: (key: string) => (key === 'mail.from' ? 'TaxMyMotor <billing@example.co.uk>' : undefined) };
 
@@ -45,12 +45,15 @@ describe('the invoice email', () => {
     expect(message.to).toBe('sarah@example.com');
     expect(message.subject).toBe('Your vehicle tax invoice — AB12 CDE');
     expect(message.text).toContain('Hi Sarah,');
-    expect(message.text).toContain('Order: ORD-1042');
+    /* The order number is ours: the customer's email does not show it. */
+    expect(message.text).not.toContain('ORD-1042');
+    expect(message.html).not.toContain('ORD-1042');
+    expect(message.text).toContain('Vehicle: AB12 CDE');
     expect(message.text).toContain('Total: £240.00');
     expect(message.html).toContain('Open your invoice');
     expect(message.attachments).toEqual([
       {
-        filename: 'invoice-ORD-1042.jpg',
+        filename: 'invoice-AB12CDE.jpg',
         path: 'https://res.cloudinary.com/demo/invoice.jpg',
         contentType: 'image/jpeg',
       },
@@ -136,7 +139,9 @@ describe('the new order email to the admins', () => {
 
     const message = transport.sendMail.mock.calls[0][0] as { to: string; subject: string; text: string };
     expect(message.to).toBe('admintesting890@yopmail.com, ops@example.co.uk');
-    expect(message.subject).toBe('New order ORD-1042 — AB12 CDE');
+    expect(message.subject).toBe('New order — AB12 CDE');
+    expect(message.text).not.toContain('ORD-1042');
+    expect(message.text).toContain('Registration: AB12 CDE');
     expect(message.text).toContain('sent to Supplier A');
     expect(message.text).toContain('Customer: Sarah Lee');
     expect(message.text).toContain('Total: £240.00');
@@ -160,5 +165,18 @@ describe('the new order email to the admins', () => {
       reason: 'There is no admin email address to send to.',
     });
     expect(transport.sendMail).not.toHaveBeenCalled();
+  });
+});
+
+describe('the invoice attachment name', () => {
+  it('is named after the vehicle, never the upload or the order', () => {
+    expect(invoiceFileName('AB12 CDE', 'invoice-ORD-1069.PDF', 'application/pdf')).toBe(
+      'invoice-AB12CDE.pdf',
+    );
+    expect(invoiceFileName('ab12 cde', 'IMG_2231.jpeg', 'image/jpeg')).toBe('invoice-AB12CDE.jpeg');
+  });
+
+  it('takes the type from how it was stored when the upload had no extension', () => {
+    expect(invoiceFileName('AB12 CDE', 'scan', 'image/png')).toBe('invoice-AB12CDE.png');
   });
 });

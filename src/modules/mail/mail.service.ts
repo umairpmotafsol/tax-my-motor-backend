@@ -1,5 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { extname } from 'path';
 
 import { MAIL_TRANSPORT, MailSender } from './mail.provider';
 
@@ -125,8 +126,12 @@ export class MailService {
     }
 
     const greeting = mail.customerName ? 'Hi ' + mail.customerName.split(' ')[0] + ',' : 'Hello,';
+    /*
+     * No order number: it is ours, not the customer's, and the vehicle
+     * already tells them which order this is. It stays in the log line
+     * below, where an admin chasing a failed send needs it.
+     */
     const rows: Array<[string, string]> = [
-      ['Order', mail.orderNumber],
       ['Vehicle', [mail.reg, mail.vehicle].filter(Boolean).join(' — ')],
       ['Cover', mail.plan],
       ['Total', mail.total],
@@ -178,7 +183,7 @@ export class MailService {
         html,
         attachments: [
           {
-            filename: mail.attachment.fileName,
+            filename: invoiceFileName(mail.reg, mail.attachment.fileName, mail.attachment.mimeType),
             path: mail.attachment.path,
             contentType: mail.attachment.mimeType,
           },
@@ -302,7 +307,6 @@ export class MailService {
   /** Tells the admins a customer has placed a tax order, and where it went. */
   async sendNewOrderAlert(mail: NewOrderAlertEmail): Promise<MailResult> {
     const rows: Array<[string, string]> = [
-      ['Order', mail.orderNumber],
       ['Registration', mail.reg],
       ['Vehicle', mail.vehicle || '—'],
       ['Cover', mail.plan],
@@ -315,7 +319,7 @@ export class MailService {
     return this.deliver({
       to: mail.to.filter(Boolean).join(', '),
       noAddress: 'There is no admin email address to send to.',
-      subject: 'New order ' + mail.orderNumber + ' — ' + mail.reg,
+      subject: 'New order — ' + mail.reg,
       greeting: 'Hello,',
       lead: mail.supplier
         ? 'A new order has been placed and sent to ' + mail.supplier + '.'
@@ -411,6 +415,26 @@ export class MailService {
       return { sent: false, reason: describeFailure(error) };
     }
   }
+}
+
+/** An invoice upload's type, for one whose name has no extension. */
+const INVOICE_EXTENSIONS: Record<string, string> = {
+  'image/jpeg': '.jpg',
+  'image/png': '.png',
+  'image/webp': '.webp',
+  'image/heic': '.heic',
+  'application/pdf': '.pdf',
+};
+
+/**
+ * "invoice-AB12CDE.jpg": named after the vehicle, whatever the supplier's
+ * upload was called — an upload named after our order number would put
+ * it back in front of the customer.
+ */
+export function invoiceFileName(reg: string, uploaded: string, mimeType: string): string {
+  const plate = reg.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+  const ext = extname(uploaded || '').toLowerCase() || INVOICE_EXTENSIONS[mimeType] || '';
+  return 'invoice' + (plate ? '-' + plate : '') + ext;
 }
 
 const escapeHtml = (value: string): string =>
